@@ -138,7 +138,7 @@ public class BookmarkUiTest {
         assertEquals(View.VISIBLE, list.getVisibility());
         assertTrue(list.getHeight() > 0);
         assertEquals(1, adapter.getBookmarkCount());
-        assertEquals(3, adapter.getItemCount());
+        assertEquals(2, adapter.getItemCount());
         assertEquals("location", itemView(list, 1).getTag());
         store.rename("location", "Updated bookmark");
         adapter.refreshBookmarks();
@@ -164,7 +164,7 @@ public class BookmarkUiTest {
         assertEquals(View.VISIBLE, restoredList.getVisibility());
         assertTrue(restoredList.getHeight() > 0);
         assertEquals(1, restored.getBookmarkCount());
-        assertEquals(3, restored.getItemCount());
+        assertEquals(2, restored.getItemCount());
         assertEquals("Updated bookmark", restored.getBookmark(0).name);
         assertEquals("Updated bookmark", ((TextView) itemView(restoredList, 1)
             .findViewById(R.id.session_name)).getText().toString());
@@ -287,8 +287,8 @@ public class BookmarkUiTest {
         }
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         assertTrue("Dragging a bookmark must scroll the shared page", list.canScrollVertically(-1));
-        assertEquals(14, list.getAdapter().getItemCount());
-        assertTrue("Off-screen bookmarks must be recycled", list.getChildCount() < 14);
+        assertEquals(13, list.getAdapter().getItemCount());
+        assertTrue("Off-screen bookmarks must be recycled", list.getChildCount() < 13);
         assertNull(ShadowApplication.getInstance().getLatestPopupWindow());
         assertNull(opened[0]);
     }
@@ -518,7 +518,7 @@ public class BookmarkUiTest {
         measureDrawer(drawer);
         RecyclerView list = activity.findViewById(R.id.terminal_drawer_list);
         assertEquals(1, adapter.getBookmarkCount());
-        assertEquals(3, adapter.getItemCount());
+        assertEquals(2, adapter.getItemCount());
         assertEquals("Updated survivor", ((TextView) itemView(list, 1)
             .findViewById(R.id.session_name)).getText().toString());
     }

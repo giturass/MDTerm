@@ -21,7 +21,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.termux.R;
 import com.termux.app.terminal.TerminalBookmarkStore;
-import com.termux.app.terminal.TerminalDrawerAdapter;
+import com.termux.app.terminal.TerminalSessionBarAdapter;
 import com.termux.app.terminal.TermuxTerminalSessionActivityClient;
 import com.termux.app.terminal.TermuxTerminalViewClient;
 import com.termux.shared.shell.command.ExecutionCommand;
@@ -87,6 +87,8 @@ public class SessionActionsTest {
         ReflectionHelpers.setField(activity, "mTermuxTerminalSessionActivityClient", client);
         activity.mTermuxTerminalViewClient = new TermuxTerminalViewClient(activity, client);
         activity.mTerminalView.setTerminalViewClient(activity.mTermuxTerminalViewClient);
+        ReflectionHelpers.callInstanceMethod(activity, "setNewSessionButtonView");
+        ReflectionHelpers.callInstanceMethod(activity, "setSessionBarButtonsView");
         ReflectionHelpers.callInstanceMethod(activity, "setAdaptiveDrawerLayout");
     }
 
@@ -210,17 +212,17 @@ public class SessionActionsTest {
     }
 
     @Test
-    public void tappingSessionOverflowOpensMenuWithoutSelectingOrClosingDrawer() {
-        verifyOverflowTouch(320, 640, 150, false);
+    public void longPressingSessionTabOpensMenuWithoutSwitchingSession() {
+        verifySessionMenuAction(false);
     }
 
     @Test
-    public void tappingSessionNameSwitchesToThatSession() {
+    public void tappingSessionTabSwitchesToThatSession() {
         verifySessionTouch(false);
     }
 
     @Test
-    public void refreshingSessionDuringNameTapStillSwitchesToThatSession() {
+    public void refreshingSessionDuringTabTapStillSwitchesToThatSession() {
         verifySessionTouch(true);
     }
 
@@ -229,33 +231,27 @@ public class SessionActionsTest {
         target.getTerminalSession().mSessionName = "Background session";
         TermuxSession current = addSession(true);
         client.setCurrentSession(current.getTerminalSession());
-        ReflectionHelpers.callInstanceMethod(activity, "setTermuxSessionsListView");
-        activity.mTerminalView.setVisibility(View.GONE);
-        controller.visible();
-        ViewGroup drawer = activity.getDrawer();
-        measure(drawer, 320, 640);
-        activity.getDrawer().openDrawer(Gravity.START, false);
-        measure(drawer, 320, 640);
-        RecyclerView sessions = activity.findViewById(R.id.terminal_drawer_list);
-        View name = sessionRow(sessions, 0).findViewById(R.id.session_name);
-        Rect bounds = new Rect(0, 0, name.getWidth(), name.getHeight());
-        drawer.offsetDescendantRectToMyCoords(name, bounds);
-        assertTrue(name.isShown());
+        RecyclerView sessions = showSessionBar(320, 640);
+        ViewGroup content = activity.findViewById(R.id.terminal_content_container);
+        View title = sessionRow(sessions, 0).findViewById(R.id.session_tab_title);
+        Rect bounds = new Rect(0, 0, title.getWidth(), title.getHeight());
+        content.offsetDescendantRectToMyCoords(title, bounds);
+        assertTrue(title.isShown());
         assertTrue(bounds.width() > 0);
         long time = SystemClock.uptimeMillis();
         MotionEvent down = MotionEvent.obtain(time, time, MotionEvent.ACTION_DOWN,
             bounds.exactCenterX(), bounds.exactCenterY(), 0);
-        drawer.dispatchTouchEvent(down);
+        content.dispatchTouchEvent(down);
         down.recycle();
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));
         if (refresh) {
             target.getTerminalSession().mSessionName = "Updated session";
             activity.termuxSessionListNotifyUpdated();
-            measure(drawer, 320, 640);
+            measure(content, 320, 640);
         }
         MotionEvent up = MotionEvent.obtain(time, time + 150, MotionEvent.ACTION_UP,
             bounds.exactCenterX(), bounds.exactCenterY(), 0);
-        drawer.dispatchTouchEvent(up);
+        content.dispatchTouchEvent(up);
         up.recycle();
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
         assertSame(target.getTerminalSession(), activity.getCurrentSession());
@@ -265,20 +261,47 @@ public class SessionActionsTest {
     }
 
     @Test
-    @Config(qualifiers = "w288dp-h320dp")
-    public void quickTapOnSessionOverflowWorksInCompactDrawer() {
-        verifyOverflowTouch(288, 320, 0, false);
+    public void sessionRefreshBeforeMenuActionsKeepsRenameAndCloseTargeted() {
+        verifySessionMenuAction(true);
     }
 
     @Test
-    @Config(qualifiers = "w288dp-h320dp")
-    public void heldTapOnSessionOverflowWorksInCompactDrawer() {
-        verifyOverflowTouch(288, 320, 400, false);
+    public void topBarCloseButtonClosesCurrentSessionAndUpdatesDisabledState() {
+        TermuxSession first = addSession(true);
+        TermuxSession current = addSession(true);
+        client.setCurrentSession(current.getTerminalSession());
+        showSessionBar(320, 640);
+
+        View closeButton = activity.findViewById(R.id.terminal_session_close_button);
+        assertTrue(closeButton.isEnabled());
+        assertTrue(closeButton.performClick());
+        AlertDialog close = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotNull(close);
+        close.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+
+        assertTrue(wasKilled(current));
+        assertFalse(wasKilled(first));
+        assertSame(first.getTerminalSession(), activity.getCurrentSession());
+        assertTrue(closeButton.isEnabled());
+
+        client.closeSession(first.getTerminalSession());
+        assertFalse(closeButton.isEnabled());
     }
 
     @Test
-    public void sessionRefreshDuringTapStillOpensTheTargetMenu() {
-        verifyOverflowTouch(320, 640, 150, true);
+    public void topBarNewButtonLongPressOpensNamedSessionDialog() {
+        TermuxSession current = addSession(true);
+        client.setCurrentSession(current.getTerminalSession());
+        showSessionBar(320, 640);
+
+        View newButton = activity.findViewById(R.id.terminal_session_new_button);
+        assertTrue(newButton.performLongClick());
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotNull(dialog);
+        assertTrue(dialog.isShowing());
+        dialog.dismiss();
     }
 
     @Test
@@ -287,9 +310,9 @@ public class SessionActionsTest {
         TermuxSession other = addSession(true);
         setSummary(active, "A long changing command summary abcdefghijklmnopqrstuvwxyz");
         setSummary(other, "Another long command summary abcdefghijklmnopqrstuvwxyz");
-        RecyclerView sessions = showSessionDrawer();
-        TextView activeSummary = sessionRow(sessions, 0).findViewById(R.id.session_title);
-        TextView otherSummary = sessionRow(sessions, 1).findViewById(R.id.session_title);
+        RecyclerView sessions = showSessionBar(320, 640);
+        TextView activeSummary = sessionRow(sessions, 0).findViewById(R.id.session_tab_title);
+        TextView otherSummary = sessionRow(sessions, 1).findViewById(R.id.session_tab_title);
         assertSummaryScrolling(activeSummary, true);
         assertSummaryScrolling(otherSummary, true);
 
@@ -318,8 +341,8 @@ public class SessionActionsTest {
     public void titleOnlyChangesPauseSummaryScrollingUntilIdle() {
         TermuxSession session = addSession(true);
         setSummary(session, "Original long command summary abcdefghijklmnopqrstuvwxyz");
-        RecyclerView sessions = showSessionDrawer();
-        TextView summary = sessionRow(sessions, 0).findViewById(R.id.session_title);
+        RecyclerView sessions = showSessionBar(320, 640);
+        TextView summary = sessionRow(sessions, 0).findViewById(R.id.session_tab_title);
         ReflectionHelpers.setField(activity, "mIsVisible", true);
 
         setSummary(session, "Updated long command summary abcdefghijklmnopqrstuvwxyz");
@@ -341,10 +364,10 @@ public class SessionActionsTest {
         TermuxSession idle = addSession(true);
         setSummary(active, "Active command summary abcdefghijklmnopqrstuvwxyz");
         setSummary(idle, "Idle command summary abcdefghijklmnopqrstuvwxyz");
-        RecyclerView sessions = showSessionDrawer();
+        RecyclerView sessions = showSessionBar(320, 640);
         client.onTextChanged(active.getTerminalSession());
-        TerminalDrawerAdapter adapter =
-            ReflectionHelpers.getField(activity, "mDrawerAdapter");
+        TerminalSessionBarAdapter adapter =
+            ReflectionHelpers.getField(activity, "mSessionBarAdapter");
 
         int activePosition = adapter.findSessionPosition(active.getTerminalSession());
         int idlePosition = adapter.findSessionPosition(idle.getTerminalSession());
@@ -353,40 +376,37 @@ public class SessionActionsTest {
         adapter.bindViewHolder(holder, activePosition);
         View row = holder.itemView;
         assertSame(active.getTerminalSession(), row.getTag());
-        assertSummaryScrolling(row.findViewById(R.id.session_title), false);
+        assertSummaryScrolling(row.findViewById(R.id.session_tab_title), false);
         adapter.bindViewHolder(holder, idlePosition);
         assertSame(idle.getTerminalSession(), row.getTag());
-        assertSummaryScrolling(row.findViewById(R.id.session_title), true);
+        assertSummaryScrolling(row.findViewById(R.id.session_tab_title), true);
         adapter.bindViewHolder(holder, activePosition);
         assertSame(active.getTerminalSession(), row.getTag());
-        assertSummaryScrolling(row.findViewById(R.id.session_title), false);
+        assertSummaryScrolling(row.findViewById(R.id.session_tab_title), false);
     }
 
     @Test
     public void disposingSessionListCancelsPendingIdleRefresh() {
         TermuxSession session = addSession(true);
         setSummary(session, "Long command summary abcdefghijklmnopqrstuvwxyz");
-        RecyclerView sessions = showSessionDrawer();
-        TextView summary = sessionRow(sessions, 0).findViewById(R.id.session_title);
+        RecyclerView sessions = showSessionBar(320, 640);
+        TextView summary = sessionRow(sessions, 0).findViewById(R.id.session_tab_title);
         client.onTextChanged(session.getTerminalSession());
         assertSummaryScrolling(summary, false);
 
-        TerminalDrawerAdapter adapter =
-            ReflectionHelpers.getField(activity, "mDrawerAdapter");
+        TerminalSessionBarAdapter adapter =
+            ReflectionHelpers.getField(activity, "mSessionBarAdapter");
         adapter.dispose();
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2500));
         assertSummaryScrolling(summary, false);
     }
 
-    private RecyclerView showSessionDrawer() {
+    private RecyclerView showSessionBar(int widthDp, int heightDp) {
         ReflectionHelpers.callInstanceMethod(activity, "setTermuxSessionsListView");
         activity.mTerminalView.setVisibility(View.GONE);
         controller.visible();
-        ViewGroup drawer = activity.getDrawer();
-        measure(drawer, 320, 640);
-        activity.getDrawer().openDrawer(Gravity.START, false);
-        measure(drawer, 320, 640);
-        return activity.findViewById(R.id.terminal_drawer_list);
+        measure(activity.getDrawer(), widthDp, heightDp);
+        return activity.findViewById(R.id.terminal_session_list);
     }
 
     private static void assertSummaryScrolling(TextView summary, boolean scrolling) {
@@ -400,57 +420,32 @@ public class SessionActionsTest {
         shadow.title = title;
     }
 
-    private void verifyOverflowTouch(int widthDp, int heightDp, int holdMillis, boolean refresh) {
+    private void verifySessionMenuAction(boolean exerciseActions) {
         TermuxSession first = addSession(true);
         first.getTerminalSession().mSessionName = "Session with a long name abcdefghijklmnopqrstuvwxyz";
         TermuxSession current = addSession(true);
         client.setCurrentSession(current.getTerminalSession());
-        ReflectionHelpers.callInstanceMethod(activity, "setTermuxSessionsListView");
-        activity.mTerminalView.setVisibility(View.GONE);
-        controller.visible();
-        ViewGroup drawer = activity.getDrawer();
-        measure(drawer, widthDp, heightDp);
-        activity.getDrawer().openDrawer(Gravity.START, false);
-        measure(drawer, widthDp, heightDp);
-        RecyclerView sessions = activity.findViewById(R.id.terminal_drawer_list);
-        View menuButton = sessionRow(sessions, 0).findViewById(R.id.session_menu_button);
-        TextView summary = sessionRow(sessions, 0).findViewById(R.id.session_title);
+        RecyclerView sessions = showSessionBar(320, 640);
+        View tab = sessionRow(sessions, 0);
+        TextView summary = tab.findViewById(R.id.session_tab_title);
         assertEquals(TextUtils.TruncateAt.MARQUEE, summary.getEllipsize());
         assertTrue("Session summaries must be selected for marquee scrolling", summary.isSelected());
-        Rect bounds = new Rect(0, 0, menuButton.getWidth(), menuButton.getHeight());
-        drawer.offsetDescendantRectToMyCoords(menuButton, bounds);
-        assertTrue(menuButton.isShown());
-        assertTrue(bounds.width() > 0);
-        Rect visible = new Rect();
-        assertTrue(menuButton.getGlobalVisibleRect(visible));
-        int[] drawerLocation = new int[2];
-        drawer.getLocationOnScreen(drawerLocation);
-        visible.offset(-drawerLocation[0], -drawerLocation[1]);
-        bounds.intersect(visible);
-        long time = SystemClock.uptimeMillis();
-        MotionEvent down = MotionEvent.obtain(time, time, MotionEvent.ACTION_DOWN,
-            bounds.exactCenterX(), bounds.exactCenterY(), 0);
-        drawer.dispatchTouchEvent(down);
-        down.recycle();
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(holdMillis));
-        if (refresh) {
+
+        if (exerciseActions) {
             first.getTerminalSession().mSessionName = "Updated session";
             activity.termuxSessionListNotifyUpdated();
-            measure(drawer, widthDp, heightDp);
+            measure(activity.getDrawer(), 320, 640);
         }
-        MotionEvent up = MotionEvent.obtain(time, time + holdMillis, MotionEvent.ACTION_UP,
-            bounds.exactCenterX(), bounds.exactCenterY(), 0);
-        drawer.dispatchTouchEvent(up);
-        up.recycle();
+
+        assertTrue(tab.performLongClick());
         Shadows.shadowOf(Looper.getMainLooper()).idle();
 
         PopupWindow popup = ShadowApplication.getInstance().getLatestPopupWindow();
-        assertNotNull("Tapping the three-dot button must display the session actions", popup);
+        assertNotNull("Long-pressing a session tab must display session actions", popup);
         assertTrue(popup.isShowing());
         assertSame(current.getTerminalSession(), activity.getCurrentSession());
-        assertTrue(activity.getDrawer().isDrawerOpen(Gravity.START));
         assertFalse(wasKilled(first));
-        if (refresh) {
+        if (exerciseActions) {
             ListView actions = popupList(popup.getContentView());
             actions.performItemClick(actions.getAdapter().getView(0, null, actions), 0, 0);
             AlertDialog rename = (AlertDialog) ShadowDialog.getLatestDialog();
@@ -463,7 +458,7 @@ public class SessionActionsTest {
             assertEquals("Renamed target", first.getExecutionCommand().shellName);
             assertNull(current.getTerminalSession().mSessionName);
 
-            menuButton.performClick();
+            assertTrue(tab.performLongClick());
             popup = ShadowApplication.getInstance().getLatestPopupWindow();
             actions = popupList(popup.getContentView());
             actions.performItemClick(actions.getAdapter().getView(1, null, actions), 1, 1);
@@ -479,19 +474,44 @@ public class SessionActionsTest {
     }
 
     @Test
-    public void scrollingFromSessionMenuCancelsTheClick() {
-        verifySessionSwipe(R.id.session_menu_button);
+    public void scrollingHorizontallyOnSessionTabDoesNotSwitchSessions() {
+        for (int i = 0; i < 12; i++) {
+            TermuxSession session = addSession(true);
+            session.getTerminalSession().mSessionName = "Session " + (i + 1);
+        }
+        TerminalSession current = service.getTermuxSession(11).getTerminalSession();
+        client.setCurrentSession(current);
+        RecyclerView sessions = showSessionBar(320, 640);
+        ViewGroup content = activity.findViewById(R.id.terminal_content_container);
+        View target = sessionRow(sessions, 0);
+        Rect bounds = new Rect(0, 0, target.getWidth(), target.getHeight());
+        content.offsetDescendantRectToMyCoords(target, bounds);
+        long time = SystemClock.uptimeMillis();
+        float step = 40 * activity.getResources().getDisplayMetrics().density;
+        int[] actions = {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE,
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP};
+        for (int i = 0; i < actions.length; i++) {
+            MotionEvent event = MotionEvent.obtain(time, time + i * 30, actions[i],
+                bounds.exactCenterX() - i * step, bounds.exactCenterY(), 0);
+            content.dispatchTouchEvent(event);
+            event.recycle();
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertNull(ShadowApplication.getInstance().getLatestPopupWindow());
+        assertTrue("Dragging a session tab must scroll the horizontal bar", sessions.canScrollHorizontally(-1));
+        assertEquals(12, sessions.getAdapter().getItemCount());
+        assertTrue("Off-screen session tabs must be recycled", sessions.getChildCount() < 12);
+        assertEquals(12, service.getTermuxSessionsSize());
+        assertSame(current, activity.getCurrentSession());
     }
 
     @Test
-    public void scrollingFromSessionContentDoesNotSwitchSessions() {
-        verifySessionSwipe(R.id.session_card_content);
-    }
-
-    @Test
-    public void selectingSessionBelowViewportRevealsItInSharedDrawerScroll() {
-        for (int i = 0; i < 12; i++) addSession(true);
-        RecyclerView sessions = showSessionDrawer();
+    public void selectingSessionBeyondViewportRevealsItInHorizontalSessionBar() {
+        for (int i = 0; i < 12; i++) {
+            TermuxSession session = addSession(true);
+            session.getTerminalSession().mSessionName = "Session " + (i + 1);
+        }
+        RecyclerView sessions = showSessionBar(320, 640);
         ReflectionHelpers.setField(activity, "mIsVisible", true);
         TerminalSession selected = service.getTermuxSession(11).getTerminalSession();
         client.setCurrentSession(selected);
@@ -500,74 +520,34 @@ public class SessionActionsTest {
         client.checkAndScrollToSession(selected);
         measure(activity.getDrawer(), 320, 640);
 
-        assertEquals(14, sessions.getAdapter().getItemCount());
-        assertTrue("Off-screen sessions must be recycled", sessions.getChildCount() < 14);
-        assertTrue(sessions.canScrollVertically(-1));
-        View lastCard = sessionRow(sessions, 11);
-        assertTrue(lastCard.isActivated());
-        Rect card = new Rect();
-        lastCard.getDrawingRect(card);
-        sessions.offsetDescendantRectToMyCoords(lastCard, card);
-        assertTrue(card.top >= sessions.getPaddingTop());
-        assertTrue("The selected session must remain above the fixed FAB",
-            card.bottom <= sessions.getHeight() - sessions.getPaddingBottom());
-    }
-
-    private void verifySessionSwipe(int touchTargetId) {
-        for (int i = 0; i < 12; i++) addSession(true);
-        TerminalSession current = service.getTermuxSession(11).getTerminalSession();
-        client.setCurrentSession(current);
-        ReflectionHelpers.callInstanceMethod(activity, "setTermuxSessionsListView");
-        activity.mTerminalView.setVisibility(View.GONE);
-        controller.visible();
-        ViewGroup drawer = activity.getDrawer();
-        measure(drawer, 320, 640);
-        activity.getDrawer().openDrawer(Gravity.START, false);
-        measure(drawer, 320, 640);
-        RecyclerView sessions = activity.findViewById(R.id.terminal_drawer_list);
-        View target = sessionRow(sessions, 0).findViewById(touchTargetId);
-        Rect bounds = new Rect(0, 0, target.getWidth(), target.getHeight());
-        drawer.offsetDescendantRectToMyCoords(target, bounds);
-        long time = SystemClock.uptimeMillis();
-        float step = 40 * activity.getResources().getDisplayMetrics().density;
-        int[] actions = {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE,
-            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP};
-        for (int i = 0; i < actions.length; i++) {
-            MotionEvent event = MotionEvent.obtain(time, time + i * 30, actions[i],
-                bounds.exactCenterX(), bounds.exactCenterY() - i * step, 0);
-            drawer.dispatchTouchEvent(event);
-            event.recycle();
-        }
-        Shadows.shadowOf(Looper.getMainLooper()).idle();
-        assertNull(ShadowApplication.getInstance().getLatestPopupWindow());
-        assertTrue("Dragging a session must scroll the shared page", sessions.canScrollVertically(-1));
-        assertEquals(14, sessions.getAdapter().getItemCount());
-        assertTrue("Off-screen sessions must be recycled", sessions.getChildCount() < 14);
-        assertEquals(12, service.getTermuxSessionsSize());
-        assertSame(current, activity.getCurrentSession());
+        assertEquals(12, sessions.getAdapter().getItemCount());
+        assertTrue("Off-screen session tabs must be recycled", sessions.getChildCount() < 12);
+        assertTrue(sessions.canScrollHorizontally(-1));
+        View lastTab = sessionRow(sessions, 11);
+        assertTrue(lastTab.isActivated());
+        Rect tab = new Rect();
+        lastTab.getDrawingRect(tab);
+        sessions.offsetDescendantRectToMyCoords(lastTab, tab);
+        assertTrue(tab.left >= sessions.getPaddingLeft());
+        assertTrue("The selected session tab must fit inside the horizontal strip",
+            tab.right <= sessions.getWidth() - sessions.getPaddingRight());
     }
 
     @Test
     public void removalFollowedByTitleRefreshRebindsTheRemainingSession() {
         TermuxSession removed = addSession(true);
         TermuxSession remaining = addSession(true);
-        ReflectionHelpers.callInstanceMethod(activity, "setTermuxSessionsListView");
-        controller.visible();
-        ViewGroup drawer = activity.getDrawer();
-        measure(drawer, 320, 640);
-        activity.getDrawer().openDrawer(Gravity.START, false);
-        measure(drawer, 320, 640);
+        RecyclerView sessions = showSessionBar(320, 640);
         service.getTermuxSessions().remove(removed);
         activity.termuxSessionListNotifyUpdated();
         remaining.getTerminalSession().mSessionName = "Remaining session";
         // Both callbacks can arrive before RecyclerView lays out the structural update.
         activity.termuxSessionListNotifyUpdated();
-        measure(drawer, 320, 640);
-        RecyclerView sessions = activity.findViewById(R.id.terminal_drawer_list);
-        assertEquals(3, sessions.getAdapter().getItemCount());
-        assertEquals(-1, ((TerminalDrawerAdapter) sessions.getAdapter())
+        measure(activity.getDrawer(), 320, 640);
+        assertEquals(1, sessions.getAdapter().getItemCount());
+        assertEquals(-1, ((TerminalSessionBarAdapter) sessions.getAdapter())
             .findSessionPosition(removed.getTerminalSession()));
-        sessionRow(sessions, 0).findViewById(R.id.session_menu_button).performClick();
+        assertTrue(sessionRow(sessions, 0).performLongClick());
         PopupWindow popup = ShadowApplication.getInstance().getLatestPopupWindow();
         ListView actions = popupList(popup.getContentView());
         actions.performItemClick(actions.getAdapter().getView(0, null, actions), 0, 0);
@@ -583,7 +563,7 @@ public class SessionActionsTest {
 
     private View sessionRow(RecyclerView sessions, int sessionIndex) {
         TerminalSession session = service.getTermuxSession(sessionIndex).getTerminalSession();
-        TerminalDrawerAdapter adapter = (TerminalDrawerAdapter) sessions.getAdapter();
+        TerminalSessionBarAdapter adapter = (TerminalSessionBarAdapter) sessions.getAdapter();
         int position = adapter.findSessionPosition(session);
         RecyclerView.ViewHolder holder = sessions.findViewHolderForAdapterPosition(position);
         assertNotNull("Expected visible session at adapter position " + position, holder);

@@ -523,9 +523,9 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
 
         final int indexOfSession = service.getIndexOfSession(session);
         if (indexOfSession < 0) return;
-        TerminalDrawerRecyclerView drawer = mActivity.findViewById(R.id.terminal_drawer_list);
-        if (drawer == null || !(drawer.getAdapter() instanceof TerminalDrawerAdapter)) return;
-        ((TerminalDrawerAdapter) drawer.getAdapter()).revealSession(session);
+        TerminalSessionBarRecyclerView sessionBar = mActivity.findViewById(R.id.terminal_session_list);
+        if (sessionBar == null || !(sessionBar.getAdapter() instanceof TerminalSessionBarAdapter)) return;
+        ((TerminalSessionBarAdapter) sessionBar.getAdapter()).revealSession(session);
     }
 
 

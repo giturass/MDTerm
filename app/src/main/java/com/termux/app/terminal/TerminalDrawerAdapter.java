@@ -1,7 +1,5 @@
 package com.termux.app.terminal;
 
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewGroup;
@@ -16,21 +14,18 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.termux.R;
 import com.termux.app.TermuxActivity;
-import com.termux.shared.termux.interact.TextInputDialogUtils;
-import com.termux.shared.termux.shell.command.runner.terminal.TermuxSession;
 import com.termux.shared.termux.TermuxConstants;
-import com.termux.terminal.TerminalSession;
+import com.termux.shared.termux.interact.TextInputDialogUtils;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Bookmarks, sessions and section headings share one recycled list. */
+/** Bookmarks and their section heading in the navigation drawer. */
 public final class TerminalDrawerAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     public interface OnBookmarkClickListener {
         void onBookmarkClick(TerminalBookmark bookmark);
@@ -38,19 +33,14 @@ public final class TerminalDrawerAdapter extends RecyclerView.Adapter<RecyclerVi
 
     private static final int HEADER = 0;
     private static final int BOOKMARK = 1;
-    private static final int SESSION = 2;
     private static final Object CONTENT_CHANGED = new Object();
-    private static final long SUMMARY_IDLE_DELAY_MS = 2000;
 
     private final TermuxActivity activity;
     private final TerminalBookmarkStore store;
     private final OnBookmarkClickListener bookmarkClickListener;
     private final TerminalDrawerRecyclerView list;
-    private final Handler summaryHandler = new Handler(Looper.getMainLooper());
-    private final Map<TerminalSession, Runnable> summaryIdleCallbacks = new HashMap<>();
     private final Map<Object, Long> itemIds = new HashMap<>();
-    private long nextItemId = 2; // The two headings have IDs 0 and 1.
-    private List<TermuxSession> sessions = Collections.emptyList();
+    private long nextItemId = 1; // The bookmarks heading has ID 0.
     private List<TerminalBookmark> bookmarks;
     private List<Row> rows = Collections.emptyList();
     private boolean disposed;
@@ -65,28 +55,6 @@ public final class TerminalDrawerAdapter extends RecyclerView.Adapter<RecyclerVi
         rows = snapshotRows();
         list = activity.findViewById(R.id.terminal_drawer_list);
         list.setAdapter(this);
-    }
-
-    public void setSessions(List<TermuxSession> sessions) {
-        this.sessions = sessions;
-        refreshSessions();
-    }
-
-    public void refreshSessions() {
-        Set<TerminalSession> running = new HashSet<>();
-        for (TermuxSession session : sessions) {
-            TerminalSession terminal = session.getTerminalSession();
-            if (terminal != null && terminal.isRunning()) running.add(terminal);
-        }
-        Iterator<Map.Entry<TerminalSession, Runnable>> iterator = summaryIdleCallbacks.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<TerminalSession, Runnable> entry = iterator.next();
-            if (!running.contains(entry.getKey())) {
-                summaryHandler.removeCallbacks(entry.getValue());
-                iterator.remove();
-            }
-        }
-        submitRows();
     }
 
     public void refreshBookmarks() {
@@ -115,18 +83,6 @@ public final class TerminalDrawerAdapter extends RecyclerView.Adapter<RecyclerVi
         return RecyclerView.NO_POSITION;
     }
 
-    public int findSessionPosition(TerminalSession session) {
-        if (session == null) return RecyclerView.NO_POSITION;
-        for (int i = 0; i < rows.size(); i++) {
-            if (rows.get(i).session == session) return i;
-        }
-        return RecyclerView.NO_POSITION;
-    }
-
-    public void revealSession(TerminalSession session) {
-        list.revealItem(() -> findSessionPosition(session));
-    }
-
     boolean hasDividerAfter(int position) {
         return hasDividerAfter(rows, position);
     }
@@ -137,50 +93,13 @@ public final class TerminalDrawerAdapter extends RecyclerView.Adapter<RecyclerVi
             && rows.get(position).type == rows.get(position + 1).type;
     }
 
-    /** Output and title changes pause only this session's summary until it stays quiet. */
-    public void onSessionActivity(TerminalSession session) {
-        if (disposed || session == null || !session.isRunning()) return;
-        Runnable idle = summaryIdleCallbacks.get(session);
-        if (idle == null) {
-            idle = () -> {
-                summaryIdleCallbacks.remove(session);
-                updateSummaryScrolling(session);
-            };
-            summaryIdleCallbacks.put(session, idle);
-            updateSummaryScrolling(session);
-        } else {
-            summaryHandler.removeCallbacks(idle);
-        }
-        summaryHandler.postDelayed(idle, SUMMARY_IDLE_DELAY_MS);
-    }
-
     public void dispose() {
         disposed = true;
-        summaryHandler.removeCallbacksAndMessages(null);
-        summaryIdleCallbacks.clear();
         list.cancelPendingReveal();
     }
 
-    private void updateSummaryScrolling(TerminalSession session) {
-        for (int i = 0; i < list.getChildCount(); i++) {
-            View row = list.getChildAt(i);
-            if (row.getTag() == session) {
-                bindSummaryScrolling(row.findViewById(R.id.session_title), session);
-            }
-        }
-    }
-
-    private void bindSummaryScrolling(TextView summary, TerminalSession session) {
-        if (disposed) return;
-        boolean scroll = session != null && (!session.isRunning() || !summaryIdleCallbacks.containsKey(session));
-        TextUtils.TruncateAt ellipsize = scroll ? TextUtils.TruncateAt.MARQUEE : TextUtils.TruncateAt.END;
-        if (!scroll && summary.isSelected()) summary.setSelected(false);
-        if (summary.getEllipsize() != ellipsize) summary.setEllipsize(ellipsize);
-        if (scroll && !summary.isSelected()) summary.setSelected(true);
-    }
-
     private List<Row> snapshotRows() {
-        List<Row> result = new ArrayList<>(bookmarks.size() + sessions.size() + 2);
+        List<Row> result = new ArrayList<>(bookmarks.size() + 1);
         Set<Object> retainedIds = new HashSet<>();
         result.add(Row.header(0, R.id.terminal_bookmarks_header, R.string.terminal_bookmarks_header));
         for (TerminalBookmark bookmark : bookmarks) {
@@ -195,18 +114,7 @@ public final class TerminalDrawerAdapter extends RecyclerView.Adapter<RecyclerVi
                 displayPath = "~" + displayPath.substring(homePath.length());
             }
             String label = environment.isEmpty() ? displayPath : environment + " · " + displayPath;
-            result.add(new Row(BOOKMARK, itemId(bookmark.id), bookmark, null, 0,
-                bookmark.name, label, false, false, 0, 0));
-        }
-        result.add(Row.header(1, R.id.terminal_sessions_header, R.string.terminal_sessions_header));
-        for (int i = 0; i < sessions.size(); i++) {
-            TermuxSession item = sessions.get(i);
-            retainedIds.add(item);
-            TerminalSession session = item.getTerminalSession();
-            result.add(new Row(SESSION, itemId(item), null, session, i + 1,
-                session == null ? null : session.mSessionName, session == null ? null : session.getTitle(),
-                session != null && session == activity.getCurrentSession(),
-                session != null && session.isRunning(), 0, 0));
+            result.add(new Row(BOOKMARK, itemId(bookmark.id), bookmark, bookmark.name, label, 0, 0));
         }
         itemIds.keySet().retainAll(retainedIds);
         return result;
@@ -269,30 +177,19 @@ public final class TerminalDrawerAdapter extends RecyclerView.Adapter<RecyclerVi
         CardHolder card = (CardHolder) holder;
         if (card.boundId != row.id) card.itemView.cancelPendingInputEvents();
         card.boundId = row.id;
-        card.itemView.setTag(row.type == BOOKMARK ? row.bookmark.id : row.session);
-        card.itemView.setActivated(row.current);
+        card.itemView.setTag(row.bookmark.id);
+        card.itemView.setActivated(false);
         if (!TextUtils.equals(card.name.getText(), row.name)) card.name.setText(row.name);
         card.name.setVisibility(TextUtils.isEmpty(row.name) ? View.GONE : View.VISIBLE);
-        if (row.type == BOOKMARK) {
-            card.number.setText("★");
-            card.number.setContentDescription(activity.getString(R.string.terminal_bookmark_description));
-            if (card.summary.getEllipsize() != TextUtils.TruncateAt.MARQUEE)
-                card.summary.setEllipsize(TextUtils.TruncateAt.MARQUEE);
-            if (!card.summary.isSelected()) card.summary.setSelected(true);
-            card.menu.setEnabled(true);
-            card.menu.setContentDescription(activity.getString(R.string.bookmark_menu_description, row.name));
-            card.itemView.setStateDescription(null);
-        } else {
-            card.number.setText(String.valueOf(row.number));
-            card.number.setContentDescription(activity.getString(R.string.session_number_description, row.number));
-            bindSummaryScrolling(card.summary, row.session);
-            card.menu.setEnabled(row.session != null);
-            card.menu.setContentDescription(activity.getString(R.string.session_menu_description, row.number));
-            card.itemView.setStateDescription(row.session == null ? null : activity.getString(
-                !row.running ? R.string.session_status_finished
-                    : row.current ? R.string.session_status_current : R.string.session_status_running));
-        }
-        // Preserve a marquee through unrelated output, selection and name changes.
+        card.number.setText("★");
+        card.number.setContentDescription(activity.getString(R.string.terminal_bookmark_description));
+        if (card.summary.getEllipsize() != TextUtils.TruncateAt.MARQUEE)
+            card.summary.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+        if (!card.summary.isSelected()) card.summary.setSelected(true);
+        card.menu.setEnabled(true);
+        card.menu.setContentDescription(activity.getString(R.string.bookmark_menu_description, row.name));
+        card.itemView.setStateDescription(null);
+        // Preserve a marquee through unrelated name changes.
         if (!TextUtils.equals(card.summary.getText(), row.summary)) card.summary.setText(row.summary);
         card.summary.setVisibility(TextUtils.isEmpty(row.summary) ? View.GONE : View.VISIBLE);
     }
@@ -325,36 +222,14 @@ public final class TerminalDrawerAdapter extends RecyclerView.Adapter<RecyclerVi
 
     private void openCard(CardHolder holder) {
         Row row = clickedRow(holder);
-        if (row == null) return;
-        if (row.type == BOOKMARK) {
-            bookmarkClickListener.onBookmarkClick(row.bookmark);
-        } else if (row.session != null) {
-            activity.getTermuxTerminalSessionClient().setCurrentSession(row.session);
-            activity.getDrawer().closeDrawers();
-        }
+        if (row == null || row.bookmark == null) return;
+        bookmarkClickListener.onBookmarkClick(row.bookmark);
     }
 
     private void showMenu(CardHolder holder) {
         Row row = clickedRow(holder);
-        if (row == null) return;
-        if (row.type == BOOKMARK) showBookmarkMenu(holder.menu, row.bookmark);
-        else if (row.session != null) showSessionMenu(holder.menu, row.session);
-    }
-
-    private void showSessionMenu(View anchor, TerminalSession session) {
-        PopupMenu menu = new PopupMenu(activity, anchor);
-        menu.inflate(R.menu.menu_session);
-        menu.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == R.id.action_rename_session) {
-                activity.getTermuxTerminalSessionClient().renameSession(session);
-                return true;
-            } else if (item.getItemId() == R.id.action_close_session) {
-                activity.showCloseSessionDialog(session);
-                return true;
-            }
-            return false;
-        });
-        menu.show();
+        if (row == null || row.bookmark == null) return;
+        showBookmarkMenu(holder.menu, row.bookmark);
     }
 
     private void showBookmarkMenu(View anchor, TerminalBookmark bookmark) {
@@ -417,42 +292,32 @@ public final class TerminalDrawerAdapter extends RecyclerView.Adapter<RecyclerVi
         }
     }
 
-    /** Capture mutable session labels before diffing, so output changes remain detectable. */
     private static final class Row {
         final int type;
         final long id;
         final TerminalBookmark bookmark;
-        final TerminalSession session;
-        final int number;
         final String name;
         final String summary;
-        final boolean current;
-        final boolean running;
         final int headerId;
         final int headerText;
 
-        Row(int type, long id, TerminalBookmark bookmark, TerminalSession session, int number,
-            String name, String summary, boolean current, boolean running, int headerId, int headerText) {
+        Row(int type, long id, TerminalBookmark bookmark, String name, String summary,
+            int headerId, int headerText) {
             this.type = type;
             this.id = id;
             this.bookmark = bookmark;
-            this.session = session;
-            this.number = number;
             this.name = name;
             this.summary = summary;
-            this.current = current;
-            this.running = running;
             this.headerId = headerId;
             this.headerText = headerText;
         }
 
         static Row header(long id, int viewId, int textId) {
-            return new Row(HEADER, id, null, null, 0, null, null, false, false, viewId, textId);
+            return new Row(HEADER, id, null, null, null, viewId, textId);
         }
 
         boolean sameContent(Row other) {
-            return number == other.number && current == other.current && running == other.running
-                && TextUtils.equals(name, other.name) && TextUtils.equals(summary, other.summary);
+            return TextUtils.equals(name, other.name) && TextUtils.equals(summary, other.summary);
         }
     }
 }

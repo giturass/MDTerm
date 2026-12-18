@@ -51,6 +51,7 @@ import com.termux.shared.activity.media.AppCompatActivityUtils;
 import com.termux.shared.termux.settings.preferences.TermuxAppSharedPreferences;
 import com.termux.shared.termux.theme.TermuxThemeUtils;
 import com.termux.app.terminal.TerminalDrawerAdapter;
+import com.termux.app.terminal.TerminalSessionBarAdapter;
 import com.termux.app.terminal.BookmarkEnvironment;
 import com.termux.app.terminal.TerminalBookmark;
 import com.termux.app.terminal.TerminalBookmarkStore;
@@ -145,9 +146,14 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     TermuxTerminalExtraKeys mTermuxTerminalExtraKeys;
 
     /**
-     * The shared adapter for bookmark and session cards in the drawer.
+     * The adapter for bookmark cards in the drawer.
      */
     TerminalDrawerAdapter mDrawerAdapter;
+
+    /**
+     * The adapter for horizontal session tabs above the terminal viewport.
+     */
+    TerminalSessionBarAdapter mSessionBarAdapter;
 
     /**
      * The {@link TermuxActivity} broadcast receiver for various things like terminal style configuration changes.
@@ -279,10 +285,13 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
 
         setNewSessionButtonView();
+        setSessionBarButtonsView();
 
         mBookmarkStore = new TerminalBookmarkStore(this);
         mDrawerAdapter = new TerminalDrawerAdapter(this, mBookmarkStore,
             bookmark -> mTermuxTerminalSessionActivityClient.openBookmark(bookmark));
+        mSessionBarAdapter = new TerminalSessionBarAdapter(this);
+        updateSessionBarActions();
 
         setAdaptiveDrawerLayout();
 
@@ -428,6 +437,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         if (mActionsDialog != null) mActionsDialog.dismiss();
         if (mDrawerAdapter != null) mDrawerAdapter.dispose();
+        if (mSessionBarAdapter != null) mSessionBarAdapter.dispose();
 
         if (mTermuxService != null) {
             // Do not leave service and session clients with references to activity.
@@ -618,7 +628,10 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             mDrawerAdapter = new TerminalDrawerAdapter(this, mBookmarkStore,
                 bookmark -> mTermuxTerminalSessionActivityClient.openBookmark(bookmark));
         }
-        mDrawerAdapter.setSessions(mTermuxService.getTermuxSessions());
+        if (mSessionBarAdapter == null) {
+            mSessionBarAdapter = new TerminalSessionBarAdapter(this);
+        }
+        mSessionBarAdapter.setSessions(mTermuxService.getTermuxSessions());
     }
 
 
@@ -671,7 +684,19 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
     private void setNewSessionButtonView() {
-        View newSessionButton = findViewById(R.id.new_session_button);
+        bindNewSessionButton(findViewById(R.id.new_session_button));
+    }
+
+    private void setSessionBarButtonsView() {
+        bindNewSessionButton(findViewById(R.id.terminal_session_new_button));
+        View closeSessionButton = findViewById(R.id.terminal_session_close_button);
+        if (closeSessionButton != null) {
+            closeSessionButton.setOnClickListener(v -> showCloseSessionDialog(getCurrentSession()));
+        }
+    }
+
+    private void bindNewSessionButton(View newSessionButton) {
+        if (newSessionButton == null) return;
         newSessionButton.setOnClickListener(v -> mTermuxTerminalSessionActivityClient.addNewSession(false, null));
         newSessionButton.setOnLongClickListener(v -> {
             TextInputDialogUtils.textInput(TermuxActivity.this, R.string.title_create_named_session, null,
@@ -680,6 +705,15 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                 -1, null, null);
             return true;
         });
+    }
+
+    public void updateSessionBarActions() {
+        View closeSessionButton = findViewById(R.id.terminal_session_close_button);
+        if (closeSessionButton != null) {
+            boolean hasCurrent = getCurrentSession() != null;
+            closeSessionButton.setEnabled(hasCurrent);
+            closeSessionButton.setAlpha(hasCurrent ? 1f : 0.38f);
+        }
     }
 
     public void setTerminalSurfaceColor(int color) {
@@ -768,6 +802,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         if (drawer.getDrawerLockMode(Gravity.START) != lockMode)
             drawer.setDrawerLockMode(lockMode, Gravity.START);
         setDrawerInputCollapsed(mIsWaitingForSession || drawer.isDrawerVisible(Gravity.START));
+        updateSessionBarActions();
     }
 
     public boolean isWaitingForSession() {
@@ -1128,7 +1163,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
     public void termuxSessionListNotifyUpdated() {
-        if (mDrawerAdapter != null) mDrawerAdapter.refreshSessions();
+        if (mSessionBarAdapter != null) mSessionBarAdapter.refreshSessions();
         if (getCurrentSession() == null && mTermuxService != null && !mTermuxService.isTermuxSessionsEmpty()) {
             // A background command may create the first session without requesting a switch.
             mTermuxTerminalSessionActivityClient.setCurrentSession(
@@ -1139,7 +1174,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
     public void onSessionActivity(TerminalSession session) {
-        if (mDrawerAdapter != null) mDrawerAdapter.onSessionActivity(session);
+        if (mSessionBarAdapter != null) mSessionBarAdapter.onSessionActivity(session);
     }
 
     public boolean isVisible() {

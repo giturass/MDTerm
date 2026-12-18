@@ -2,10 +2,14 @@ package com.termux.app;
 
 import android.app.Application;
 import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageButton;
 
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -15,6 +19,8 @@ import com.termux.app.terminal.TerminalBookmark;
 import com.termux.app.terminal.TerminalBookmarkStore;
 import com.termux.app.terminal.TerminalDrawerAdapter;
 import com.termux.app.terminal.TerminalDrawerRecyclerView;
+import com.termux.app.terminal.TerminalSessionBarAdapter;
+import com.termux.app.terminal.TerminalSessionBarRecyclerView;
 import com.termux.shared.shell.command.ExecutionCommand;
 import com.termux.shared.termux.shell.command.runner.terminal.TermuxSession;
 import com.termux.shared.termux.terminal.TermuxTerminalSessionClientBase;
@@ -40,28 +46,46 @@ import static org.junit.Assert.*;
 @Config(sdk = 31, application = Application.class, qualifiers = "zh-rCN-w320dp-h640dp")
 public class SessionDrawerTest {
     @Test
-    public void sessionsStayVisibleWhenRefreshingAndRestoringOldPreferences() {
-        TermuxActivity activity = host(true, 1);
+    public void drawerShowsBookmarksOnlyWhileSessionsLiveInTopHorizontalBar() {
+        TermuxActivity activity = host(true, 3);
+        addBookmarks(activity, 1);
         View drawer = activity.findViewById(R.id.left_drawer);
+        View content = activity.findViewById(R.id.terminal_content_container);
         measure(drawer, 320, 640);
-        int actionTop = activity.findViewById(R.id.terminal_drawer_actions).getTop();
-        assertFalse(activity.findViewById(R.id.terminal_sessions_header).performClick());
-        adapter(activity).refreshSessions();
-        measure(drawer, 320, 640);
-        assertEquals(View.VISIBLE, list(activity).getVisibility());
-        assertNotNull(row(list(activity), 2));
-        assertEquals(actionTop, activity.findViewById(R.id.terminal_drawer_actions).getTop());
+        measure(content, 320, 640);
 
-        activity.getSharedPreferences("terminal_sessions", 0).edit().putBoolean("collapsed", true).commit();
-        TermuxActivity restored = host(false, 1);
-        measure(restored.findViewById(R.id.left_drawer), 320, 640);
-        assertEquals(View.VISIBLE, list(restored).getVisibility());
-        assertNotNull(row(list(restored), 2));
+        assertNull("Sessions header must no longer appear inside the drawer",
+            activity.findViewById(R.id.terminal_sessions_header));
+        assertNotNull(activity.findViewById(R.id.terminal_bookmarks_header));
+        assertEquals(2, adapter(activity).getItemCount());
+        assertEquals(View.VISIBLE, list(activity).getVisibility());
+
+        TerminalSessionBarRecyclerView sessionBar = sessionList(activity);
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.terminal_session_bar).getVisibility());
+        assertEquals(3, sessionAdapter(activity).getItemCount());
+        assertEquals(LinearLayoutManager.HORIZONTAL,
+            ((LinearLayoutManager) sessionBar.getLayoutManager()).getOrientation());
+        assertTrue(activity.findViewById(R.id.terminal_session_bar).getBottom()
+            <= activity.findViewById(R.id.terminal_surface).getTop());
+
+        View tab = row(sessionBar, 0);
+        assertEquals(dp(tab, 22), tab.findViewById(R.id.session_tab_number).getWidth());
+        assertEquals(dp(tab, 22), tab.findViewById(R.id.session_tab_number).getHeight());
+        assertTabUsesToolbarCornerRadius(tab);
+        assertActionUsesToolbarCornerRadius(activity.findViewById(R.id.terminal_session_close_button));
+        assertActionUsesToolbarCornerRadius(activity.findViewById(R.id.terminal_session_new_button));
+
+        ImageButton closeBtn = activity.findViewById(R.id.terminal_session_close_button);
+        ImageButton newBtn = activity.findViewById(R.id.terminal_session_new_button);
+        assertTrue(closeBtn.getRight() <= newBtn.getLeft());
+        assertEquals(activity.getString(R.string.action_close_session), closeBtn.getContentDescription());
+        assertEquals(activity.getString(R.string.action_new_session), newBtn.getContentDescription());
     }
 
     @Test
-    public void compactDrawerKeepsTitleSessionsAndNewSessionActionAvailable() {
+    public void compactDrawerKeepsTitleBookmarksAndNewSessionActionAvailable() {
         TermuxActivity activity = host(true, 1);
+        addBookmarks(activity, 1);
         ReflectionHelpers.callInstanceMethod(activity, "setAdaptiveDrawerLayout");
         ViewGroup drawer = activity.findViewById(R.id.left_drawer);
         TerminalDrawerRecyclerView list = list(activity);
@@ -70,8 +94,8 @@ public class SessionDrawerTest {
             measure(drawer, 320, height);
             list.scrollBy(0, Integer.MAX_VALUE);
             measure(drawer, 320, height);
-            assertEquals(View.VISIBLE, activity.findViewById(R.id.terminal_sessions_header).getVisibility());
-            Rect card = bounds(drawer, row(list, 2));
+            assertEquals(View.VISIBLE, activity.findViewById(R.id.terminal_bookmarks_header).getVisibility());
+            Rect card = bounds(drawer, row(list, 1));
             assertTrue(card.top >= bounds(drawer, list).top);
             assertTrue(card.bottom <= bounds(drawer, action).top);
             assertEquals(dp(drawer, 56), action.getWidth());
@@ -81,37 +105,31 @@ public class SessionDrawerTest {
     }
 
     @Test
-    public void bookmarksAndSessionsScrollTogetherWhileHeaderAndFabStayFixed() {
-        TermuxActivity activity = host(true, 8);
-        addBookmarks(activity, 8);
+    public void bookmarksScrollWhileHeaderAndFabStayFixed() {
+        TermuxActivity activity = host(true, 2);
+        addBookmarks(activity, 14);
         ViewGroup drawer = activity.findViewById(R.id.left_drawer);
         TerminalDrawerRecyclerView list = list(activity);
         View header = activity.findViewById(R.id.terminal_drawer_header);
         View fab = activity.findViewById(R.id.new_session_button);
         measure(drawer, 320, 640);
-        assertEquals(18, adapter(activity).getItemCount());
+        assertEquals(15, adapter(activity).getItemCount());
         assertTrue(list.getChildCount() < adapter(activity).getItemCount());
         assertTrue(list.canScrollVertically(1));
         assertCardSizesAndSpacing(list);
         Rect fixedHeader = bounds(drawer, header), fixedFab = bounds(drawer, fab);
 
-        // Both card types and the section heading must move in the same viewport.
-        ((LinearLayoutManager) list.getLayoutManager()).scrollToPositionWithOffset(9, dp(list, 100));
-        measure(drawer, 320, 640);
-        int bookmarkTop = row(list, 8).getTop(), titleTop = row(list, 9).getTop();
-        int sessionTop = row(list, 10).getTop();
+        int firstBookmarkTop = row(list, 1).getTop();
         list.scrollBy(0, dp(list, 24));
-        assertEquals(bookmarkTop - dp(list, 24), row(list, 8).getTop());
-        assertEquals(titleTop - dp(list, 24), row(list, 9).getTop());
-        assertEquals(sessionTop - dp(list, 24), row(list, 10).getTop());
+        assertEquals(firstBookmarkTop - dp(list, 24), row(list, 1).getTop());
         assertEquals(fixedHeader, bounds(drawer, header));
         assertEquals(fixedFab, bounds(drawer, fab));
         assertCardSizesAndSpacing(list);
 
         list.scrollBy(0, Integer.MAX_VALUE);
-        Rect lastSession = bounds(drawer, row(list, 17));
-        assertTrue("The last card must scroll fully above the floating action", lastSession.bottom <= fixedFab.top);
-        assertTrue(lastSession.top >= bounds(drawer, list).top);
+        Rect lastBookmark = bounds(drawer, row(list, 14));
+        assertTrue("The last card must scroll fully above the floating action", lastBookmark.bottom <= fixedFab.top);
+        assertTrue(lastBookmark.top >= bounds(drawer, list).top);
         assertFalse(list.canScrollVertically(1));
         assertEquals(fixedHeader, bounds(drawer, header));
         assertEquals(fixedFab, bounds(drawer, fab));
@@ -121,7 +139,7 @@ public class SessionDrawerTest {
     public void drawerFillsContentAndActionsFollowRightEdgeWhenViewportChanges() {
         ActivityController<TermuxActivity> controller = Robolectric.buildActivity(TermuxActivity.class);
         TermuxActivity activity = host(controller, true, 2);
-        addBookmarks(activity, 2);
+        addBookmarks(activity, 3);
         controller.visible();
         activity.getDrawer().openDrawer(Gravity.START, false);
         ViewGroup content = activity.getDrawer(), drawer = activity.findViewById(R.id.left_drawer);
@@ -148,27 +166,23 @@ public class SessionDrawerTest {
             assertCardSizesAndSpacing(list);
             list.scrollBy(0, Integer.MAX_VALUE);
             assertCardSizesAndSpacing(list);
-            Rect card = bounds(drawer, row(list, 5));
+            Rect card = bounds(drawer, row(list, 3));
             assertEquals(dp(drawer, 20), card.left);
             assertEquals(dp(drawer, 20), drawer.getWidth() - card.right);
             assertTrue(card.bottom <= action.top);
-            View menu = row(list, 5).findViewById(R.id.session_menu_button);
+            View menu = row(list, 3).findViewById(R.id.session_menu_button);
             assertEquals(bounds(drawer, settings).centerX(), bounds(drawer, menu).centerX());
         }
     }
 
     @Test
-    public void sectionTitlesKeepTheSameGapAndCardDividersFollowInsertionsAndDeletions() {
+    public void bookmarkDividersFollowInsertionsAndDeletions() {
         TermuxActivity activity = host(true, 1);
         addBookmarks(activity, 1);
         ViewGroup drawer = activity.findViewById(R.id.left_drawer);
         TerminalDrawerRecyclerView list = list(activity);
         measure(drawer, 320, 640);
-        int bookmarkGap = bounds(drawer, row(list, 1)).top
-            - bounds(drawer, activity.findViewById(R.id.terminal_bookmarks_header)).bottom;
-        int sessionGap = bounds(drawer, row(list, 3)).top
-            - bounds(drawer, activity.findViewById(R.id.terminal_sessions_header)).bottom;
-        assertEquals(bookmarkGap, sessionGap);
+        assertEquals(2, adapter(activity).getItemCount());
 
         TerminalBookmarkStore store = new TerminalBookmarkStore(activity);
         store.add(bookmark(1));
@@ -178,46 +192,72 @@ public class SessionDrawerTest {
         store.delete("bookmark-1");
         adapter(activity).refreshBookmarks();
         measure(drawer, 320, 640);
-        assertEquals(0, row(list, 2).getTop() - row(list, 1).getBottom());
+        assertEquals(2, adapter(activity).getItemCount());
     }
 
     @Test
-    public void hundredsOfCardsOnlyCreateViewsForTheViewportAndUnchangedRefreshesDoNotRebind() {
+    public void hundredsOfBookmarksAndSessionsRecycleAndUnchangedRefreshesDoNotRebind() {
         TermuxActivity activity = host(true, 200);
         addBookmarks(activity, 200);
         View drawer = activity.findViewById(R.id.left_drawer);
-        TerminalDrawerRecyclerView list = list(activity);
-        TerminalDrawerAdapter adapter = adapter(activity);
+        View content = activity.findViewById(R.id.terminal_content_container);
+        TerminalDrawerRecyclerView drawerList = list(activity);
+        TerminalDrawerAdapter drawerAdapter = adapter(activity);
+        TerminalSessionBarRecyclerView sessionBar = sessionList(activity);
+        TerminalSessionBarAdapter sessionBarAdapter = sessionAdapter(activity);
         measure(drawer, 320, 640);
-        assertEquals(402, adapter.getItemCount());
-        assertTrue("Only visible cards should be inflated", list.getChildCount() <= 12);
-        list.scrollToPosition(401);
+        measure(content, 320, 640);
+
+        assertEquals(201, drawerAdapter.getItemCount());
+        assertTrue("Only visible bookmark cards should be inflated", drawerList.getChildCount() <= 12);
+        drawerList.scrollToPosition(200);
         measure(drawer, 320, 640);
-        assertNotNull(row(list, 401));
-        assertTrue("Scrolling must keep attached cards bounded", list.getChildCount() <= 12);
+        assertNotNull(row(drawerList, 200));
+        assertTrue("Scrolling must keep attached bookmark cards bounded", drawerList.getChildCount() <= 12);
+
+        assertEquals(200, sessionBarAdapter.getItemCount());
+        assertTrue("Only visible session tabs should be inflated", sessionBar.getChildCount() <= 10);
+        sessionBar.scrollToPosition(199);
+        measure(content, 320, 640);
+        assertNotNull(row(sessionBar, 199));
+        assertTrue("Horizontal scrolling must keep attached session tabs bounded", sessionBar.getChildCount() <= 10);
 
         int[] notifications = {0, 0};
-        adapter.registerAdapterDataObserver(new RecyclerView.AdapterDataObserver() {
+        sessionBarAdapter.registerAdapterDataObserver(new RecyclerView.AdapterDataObserver() {
             @Override public void onChanged() { notifications[0]++; }
             @Override public void onItemRangeChanged(int start, int count, Object payload) {
                 assertNotNull("Content updates must keep the existing holder", payload);
                 notifications[1] += count;
             }
         });
-        View anchor = list.getChildAt(0);
-        int anchorTop = anchor.getTop();
-        long anchorId = list.getChildViewHolder(anchor).getItemId();
-        adapter.refreshSessions();
-        adapter.refreshBookmarks();
-        measure(drawer, 320, 640);
+        View anchor = sessionBar.getChildAt(0);
+        int anchorLeft = anchor.getLeft();
+        long anchorId = sessionBar.getChildViewHolder(anchor).getItemId();
+        sessionBarAdapter.refreshSessions();
+        drawerAdapter.refreshBookmarks();
+        measure(content, 320, 640);
         assertArrayEquals(new int[]{0, 0}, notifications);
-        TerminalSession session = (TerminalSession) row(list, 401).getTag();
+
+        TerminalSession session = (TerminalSession) row(sessionBar, 199).getTag();
         session.mSessionName = "Changed last session";
-        adapter.refreshSessions();
-        measure(drawer, 320, 640);
+        sessionBarAdapter.refreshSessions();
+        measure(content, 320, 640);
         assertArrayEquals(new int[]{0, 1}, notifications);
-        assertSame(anchor, list.findViewHolderForItemId(anchorId).itemView);
-        assertEquals(anchorTop, anchor.getTop());
+        assertSame(anchor, sessionBar.findViewHolderForItemId(anchorId).itemView);
+        assertEquals(anchorLeft, anchor.getLeft());
+    }
+
+    private static void assertTabUsesToolbarCornerRadius(View tab) {
+        RippleDrawable ripple = (RippleDrawable) tab.getBackground();
+        StateListDrawable states = (StateListDrawable) ripple.getDrawable(1);
+        GradientDrawable shape = (GradientDrawable) states.getCurrent();
+        assertEquals(dp(tab, 10), Math.round(shape.getCornerRadius()));
+    }
+
+    private static void assertActionUsesToolbarCornerRadius(View button) {
+        RippleDrawable ripple = (RippleDrawable) button.getBackground();
+        GradientDrawable shape = (GradientDrawable) ripple.getDrawable(1);
+        assertEquals(dp(button, 10), Math.round(shape.getCornerRadius()));
     }
 
     private static TermuxActivity host(boolean clearPreferences, int sessionCount) {
@@ -234,6 +274,7 @@ public class SessionDrawerTest {
             activity.getSharedPreferences("terminal_bookmarks", 0).edit().clear().commit();
         }
         activity.mDrawerAdapter = new TerminalDrawerAdapter(activity, new TerminalBookmarkStore(activity), item -> {});
+        activity.mSessionBarAdapter = new TerminalSessionBarAdapter(activity);
         List<TermuxSession> sessions = new ArrayList<>();
         for (int i = 0; i < sessionCount; i++) {
             TerminalSession terminal = new TerminalSession("", "", new String[0], new String[0], 100,
@@ -246,7 +287,7 @@ public class SessionDrawerTest {
                     (TermuxSession.TermuxSessionClient) sessions::remove),
                 ClassParameter.from(boolean.class, false)));
         }
-        activity.mDrawerAdapter.setSessions(sessions);
+        activity.mSessionBarAdapter.setSessions(sessions);
         return activity;
     }
 
@@ -256,6 +297,14 @@ public class SessionDrawerTest {
 
     private static TerminalDrawerAdapter adapter(TermuxActivity activity) {
         return (TerminalDrawerAdapter) list(activity).getAdapter();
+    }
+
+    private static TerminalSessionBarRecyclerView sessionList(TermuxActivity activity) {
+        return activity.findViewById(R.id.terminal_session_list);
+    }
+
+    private static TerminalSessionBarAdapter sessionAdapter(TermuxActivity activity) {
+        return (TerminalSessionBarAdapter) sessionList(activity).getAdapter();
     }
 
     private static void addBookmarks(TermuxActivity activity, int count) {
@@ -271,7 +320,7 @@ public class SessionDrawerTest {
 
     private static View row(RecyclerView list, int position) {
         RecyclerView.ViewHolder holder = list.findViewHolderForAdapterPosition(position);
-        assertNotNull("Expected visible drawer position " + position, holder);
+        assertNotNull("Expected visible position " + position, holder);
         return holder.itemView;
     }
 
