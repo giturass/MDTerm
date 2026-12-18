@@ -420,7 +420,7 @@ public final class ExtraKeysView extends GridLayout {
                 if (isCursorButton || "KEYBOARD".equals(buttonInfo.getKey())) {
                     button.setText("");
                     button.setIconResource(isCursorButton ? R.drawable.ic_cursor_lock : R.drawable.ic_keyboard);
-                    button.setIconSize(dp(24));
+                    button.setIconSize(dp(20));
                     button.setIconPadding(0);
                     button.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
                     button.setIconTint(button.getTextColors());
@@ -514,20 +514,20 @@ public final class ExtraKeysView extends GridLayout {
         button.setRippleColor(ColorStateList.valueOf(ColorUtils.setAlphaComponent(mButtonTextColor, 40)));
         button.setStrokeColor(ColorStateList.valueOf(mButtonActiveTextColor));
         button.setStrokeWidth(0);
-        button.setCornerRadius(dp(12));
+        button.setCornerRadius(dp(10));
         button.setInsetTop(0);
         button.setInsetBottom(0);
         button.setMinHeight(0);
-        button.setMinWidth(dp(48));
-        button.setMinimumWidth(dp(48));
+        button.setMinWidth(dp(42));
+        button.setMinimumWidth(dp(42));
         button.setMinimumHeight(0);
-        button.setPadding(dp(4), 0, dp(4), 0);
+        button.setPadding(dp(3), 0, dp(3), 0);
         button.setIncludeFontPadding(false);
         button.setMaxLines(1);
         button.setLetterSpacing(0);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         // Keep HOME / PGUP readable even in a dense row or a narrow split-screen window.
-        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(button, 8, 12, 1,
+        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(button, 8, 11, 1,
             TypedValue.COMPLEX_UNIT_SP);
         button.setEllipsize(null);
         button.setStateListAnimator(null);

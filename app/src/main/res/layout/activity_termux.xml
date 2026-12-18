@@ -138,7 +138,7 @@
             android:id="@+id/terminal_toolbar"
             android:visibility="gone"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
+            android:layout_height="46dp"
             android:layout_marginBottom="6dp"
             android:background="@drawable/terminal_keys_surface"
             android:layout_alignParentBottom="true"

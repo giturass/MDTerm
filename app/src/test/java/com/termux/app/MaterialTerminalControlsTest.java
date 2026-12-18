@@ -189,11 +189,11 @@ public class MaterialTerminalControlsTest {
 
         ExtraKeysInfo after = extraKeys.getExtraKeysInfo();
         assertEquals(1, after.getMatrix().length);
-        assertEquals(11, after.getMatrix()[0].length);
+        assertEquals(12, after.getMatrix()[0].length);
         assertNotEquals(before.getMatrix()[0][0].getDisplay(), after.getMatrix()[0][0].getDisplay());
         for (int i = 0; i < before.getMatrix()[0].length; i++)
             assertEquals(before.getMatrix()[0][i].getKey(), after.getMatrix()[0][i].getKey());
-        assertEquals("TAB", after.getMatrix()[0][4].getDisplay());
+        assertEquals("TAB", after.getMatrix()[0][5].getDisplay());
     }
 
     @Test
@@ -272,7 +272,7 @@ public class MaterialTerminalControlsTest {
         activity.onResume();
         ExtraKeysInfo traditional = activity.getTermuxTerminalExtraKeys().getExtraKeysInfo();
         assertTraditionalCursorKeys(traditional);
-        assertEquals(14, traditional.getMatrix()[0].length);
+        assertEquals(15, traditional.getMatrix()[0].length);
         assertTrue(toolbarButton(activity, "CTRL").isChecked());
         assertEquals(View.VISIBLE, activity.getTerminalToolbar().getVisibility());
         activity.onResume();
@@ -366,11 +366,11 @@ public class MaterialTerminalControlsTest {
         TermuxTerminalExtraKeys extraKeys = new TermuxTerminalExtraKeys(activity, activity.mTerminalView,
             activity.mTermuxTerminalViewClient, null);
         assertTraditionalCursorKeys(extraKeys.getExtraKeysInfo());
-        assertEquals(14, extraKeys.getExtraKeysInfo().getMatrix()[0].length);
+        assertEquals(15, extraKeys.getExtraKeysInfo().getMatrix()[0].length);
         activity.getPreferences().setCursorGesturesEnabled(true);
         extraKeys.reload();
-        assertEquals(11, extraKeys.getExtraKeysInfo().getMatrix()[0].length);
-        assertEquals("CURSOR", extraKeys.getExtraKeysInfo().getMatrix()[0][5].getKey());
+        assertEquals(12, extraKeys.getExtraKeysInfo().getMatrix()[0].length);
+        assertEquals("CURSOR", extraKeys.getExtraKeysInfo().getMatrix()[0][6].getKey());
     }
 
     @Test
@@ -418,7 +418,7 @@ public class MaterialTerminalControlsTest {
         ExtraKeysView keys = (ExtraKeysView) LayoutInflater.from(activity)
             .inflate(R.layout.view_terminal_toolbar_extra_keys, null);
         ExtraKeysInfo info = new ExtraKeysInfo("[['CTRL', 'CURSOR', 'ESC']]", "default", ExtraKeysConstants.CONTROL_CHARS_ALIASES);
-        keys.reload(info, 52);
+        keys.reload(info, 46);
         activity.setExtraKeysView(keys);
         int[] keyPresses = {0};
         keys.setExtraKeysViewClient(new TerminalExtraKeys(activity.getTerminalView()) {
@@ -447,7 +447,7 @@ public class MaterialTerminalControlsTest {
         keys.getChildAt(2).performClick();
         assertEquals(1, keyPresses[0]);
         assertTrue(client.shouldUseVerticalCursorGestures());
-        keys.reload(info, 52);
+        keys.reload(info, 46);
         cursor = (MaterialButton) keys.getChildAt(1);
         assertTrue(cursor.isChecked());
         cursor.performClick();
@@ -496,10 +496,10 @@ public class MaterialTerminalControlsTest {
             activity.mTermuxTerminalViewClient, null);
         ExtraKeysView keys = activity.findViewById(R.id.terminal_toolbar_extra_keys);
         keys.setExtraKeysViewClient(extraKeys);
-        keys.reload(extraKeys.getExtraKeysInfo(), 52);
-        MaterialButton keyboard = (MaterialButton) keys.getChildAt(6);
-        assertEquals("CURSOR", extraKeys.getExtraKeysInfo().getMatrix()[0][5].getKey());
-        assertEquals("KEYBOARD", extraKeys.getExtraKeysInfo().getMatrix()[0][6].getKey());
+        keys.reload(extraKeys.getExtraKeysInfo(), 46);
+        MaterialButton keyboard = (MaterialButton) keys.getChildAt(7);
+        assertEquals("CURSOR", extraKeys.getExtraKeysInfo().getMatrix()[0][6].getKey());
+        assertEquals("KEYBOARD", extraKeys.getExtraKeysInfo().getMatrix()[0][7].getKey());
         assertNotNull(keyboard.getIcon());
         assertEquals("", keyboard.getText().toString());
         assertEquals(activity.getString(com.termux.shared.R.string.extra_keys_keyboard_description),
@@ -627,14 +627,14 @@ public class MaterialTerminalControlsTest {
         toolbar.setVisibility(View.VISIBLE);
         ExtraKeysView keys = toolbar.findViewById(R.id.terminal_toolbar_extra_keys);
         keys.reload(new ExtraKeysInfo(com.termux.shared.termux.settings.properties.TermuxPropertyConstants.DEFAULT_IVALUE_EXTRA_KEYS,
-            "default", ExtraKeysConstants.CONTROL_CHARS_ALIASES), 52);
-        measure(toolbar, context, 304, 52);
-        String[] labels = {"ESC", "CTRL", "ALT", "/", "TAB", "", "", "HOME", "END", "PGUP", "PGDN"};
+            "default", ExtraKeysConstants.CONTROL_CHARS_ALIASES), 46);
+        measure(toolbar, context, 304, 46);
+        String[] labels = {"ESC", "CTRL", "/", ":", "ALT", "TAB", "", "", "HOME", "END", "PGUP", "PGDN"};
         assertEquals(labels.length, keys.getChildCount());
         assertEquals(1, toolbar.getChildCount());
         assertEquals(1, keys.getRowCount());
         assertNoTextInput(toolbar);
-        MaterialButton cursor = (MaterialButton) keys.getChildAt(5);
+        MaterialButton cursor = (MaterialButton) keys.getChildAt(6);
         assertNotNull(cursor.getIcon());
         assertEquals(context.getString(com.termux.shared.R.string.extra_keys_cursor_description),
             cursor.getContentDescription());
@@ -643,7 +643,7 @@ public class MaterialTerminalControlsTest {
             MaterialButton key = (MaterialButton) keys.getChildAt(i);
             assertEquals(labels[i], key.getText().toString());
             assertEquals(keys.getChildAt(0).getTop(), key.getTop());
-            assertTrue(key.getWidth() >= Math.round(48 * density));
+            assertTrue(key.getWidth() >= Math.round(42 * density));
             assertTrue(key.getHeight() > 0);
             assertTrue(key.getBottom() <= toolbar.getHeight());
             assertNotNull(key.getLayout());
@@ -657,8 +657,14 @@ public class MaterialTerminalControlsTest {
         assertTrue(lastKey.getRight() - toolbar.getScrollX() <= toolbar.getWidth());
         assertFalse(toolbar.canScrollHorizontally(1));
 
+        // A standard 360dp phone (354dp inside 3dp horizontal margins) fits the first 8 keys completely.
+        toolbar.scrollTo(0, 0);
+        measure(toolbar, context, 354, 46);
+        assertTrue(keys.getChildAt(7).getRight() <= toolbar.getWidth());
+        assertTrue(toolbar.canScrollHorizontally(1));
+
         // A wider viewport fills the available space without adding another row.
-        measure(toolbar, context, 600, 52);
+        measure(toolbar, context, 600, 46);
         assertEquals(toolbar.getWidth(), keys.getWidth());
         assertFalse(toolbar.canScrollHorizontally(1));
         assertEquals(keys.getChildAt(0).getTop(), lastKey.getTop());
@@ -672,8 +678,8 @@ public class MaterialTerminalControlsTest {
         toolbar.setVisibility(View.VISIBLE);
         ExtraKeysView keys = toolbar.findViewById(R.id.terminal_toolbar_extra_keys);
         keys.reload(new ExtraKeysInfo(com.termux.shared.termux.settings.properties.TermuxPropertyConstants.DEFAULT_IVALUE_EXTRA_KEYS,
-            "default", ExtraKeysConstants.CONTROL_CHARS_ALIASES), 52);
-        measure(toolbar, context, 304, 52);
+            "default", ExtraKeysConstants.CONTROL_CHARS_ALIASES), 46);
+        measure(toolbar, context, 304, 46);
         View ctrl = keys.getChildAt(1);
         float x = (ctrl.getLeft() + ctrl.getRight()) / 2f;
         float y = toolbar.getHeight() / 2f;
@@ -706,7 +712,7 @@ public class MaterialTerminalControlsTest {
         Context context = themedContext();
         ExtraKeysView keys = (ExtraKeysView) LayoutInflater.from(context)
             .inflate(R.layout.view_terminal_toolbar_extra_keys, null);
-        keys.reload(new ExtraKeysInfo("[['CTRL', 'ESC']]", "default", ExtraKeysConstants.CONTROL_CHARS_ALIASES), 52);
+        keys.reload(new ExtraKeysInfo("[['CTRL', 'ESC']]", "default", ExtraKeysConstants.CONTROL_CHARS_ALIASES), 46);
         MaterialButton ctrl = (MaterialButton) keys.getChildAt(0);
         Drawable background = ctrl.getBackground();
         ctrl.performClick();

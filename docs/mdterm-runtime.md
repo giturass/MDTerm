@@ -155,7 +155,7 @@ The screen exposes fullscreen, theme, cursor, terminal margins, scrollback,
 keyboard behavior, session shortcuts, bell behavior, and the other options in
 the standard properties template. The obsolete `use-black-ui` setting is read
 through the upstream compatibility mapping; theme changes write `night-mode`.
-The default scrolling toolbar contains ESC, Ctrl, Alt, /, Tab, cursor pad,
+The default scrolling toolbar contains ESC, Ctrl, /, :, Alt, Tab, cursor pad,
 keyboard, Home, End, PgUp, and PgDn. Toolbar keys can be edited in settings,
 including their order, rows, macros, and swipe-up keys; this saves `extra-keys`
 and applies the layout when returning to the terminal. Clearing the editor
