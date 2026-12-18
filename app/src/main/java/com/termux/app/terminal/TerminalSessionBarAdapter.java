@@ -253,7 +253,7 @@ public final class TerminalSessionBarAdapter extends RecyclerView.Adapter<Termin
         return true;
     }
 
-    final class TabHolder extends RecyclerView.ViewHolder {
+    public final class TabHolder extends RecyclerView.ViewHolder {
         final TextView number;
         final TextView title;
         long boundId = RecyclerView.NO_ID;

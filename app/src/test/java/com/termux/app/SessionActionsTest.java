@@ -371,7 +371,7 @@ public class SessionActionsTest {
 
         int activePosition = adapter.findSessionPosition(active.getTerminalSession());
         int idlePosition = adapter.findSessionPosition(idle.getTerminalSession());
-        RecyclerView.ViewHolder holder = adapter.createViewHolder(sessions,
+        TerminalSessionBarAdapter.TabHolder holder = adapter.createViewHolder(sessions,
             adapter.getItemViewType(activePosition));
         adapter.bindViewHolder(holder, activePosition);
         View row = holder.itemView;
