@@ -6,10 +6,12 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageButton;
+import android.widget.TextView;
 
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -71,12 +73,23 @@ public class SessionDrawerTest {
         View tab = row(sessionBar, 0);
         assertEquals(dp(tab, 22), tab.findViewById(R.id.session_tab_number).getWidth());
         assertEquals(dp(tab, 22), tab.findViewById(R.id.session_tab_number).getHeight());
+        TextView tabTitle = tab.findViewById(R.id.session_tab_title);
+        assertEquals(dp(tab, 88), tabTitle.getMaxWidth());
+        assertTrue(tabTitle.getWidth() <= dp(tab, 88));
+        assertEquals(TextUtils.TruncateAt.MARQUEE, tabTitle.getEllipsize());
+        assertEquals(-1, tabTitle.getMarqueeRepeatLimit());
+        assertTrue(tabTitle.isSelected());
         assertTabUsesToolbarCornerRadius(tab);
         assertActionUsesToolbarCornerRadius(activity.findViewById(R.id.terminal_session_close_button));
         assertActionUsesToolbarCornerRadius(activity.findViewById(R.id.terminal_session_new_button));
 
+        ViewGroup sessionBarContainer = activity.findViewById(R.id.terminal_session_bar);
         ImageButton closeBtn = activity.findViewById(R.id.terminal_session_close_button);
         ImageButton newBtn = activity.findViewById(R.id.terminal_session_new_button);
+        assertEquals(3, sessionBarContainer.getChildCount());
+        assertSame(sessionBar, sessionBarContainer.getChildAt(0));
+        assertSame(closeBtn, sessionBarContainer.getChildAt(1));
+        assertSame(newBtn, sessionBarContainer.getChildAt(2));
         assertTrue(closeBtn.getRight() <= newBtn.getLeft());
         assertEquals(activity.getString(R.string.action_close_session), closeBtn.getContentDescription());
         assertEquals(activity.getString(R.string.action_new_session), newBtn.getContentDescription());
